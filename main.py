@@ -1,0 +1,21 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from src.simulator.router import router as simulator_router
+
+
+app = FastAPI()
+
+
+@app.get('/')
+def welcome():
+    return {'message': 'Bienvenido a MAPS VR'}
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(simulator_router)
