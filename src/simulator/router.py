@@ -1,3 +1,4 @@
+from pathlib import Path
 import os
 import base64
 from fastapi import Response
@@ -11,9 +12,13 @@ from pydantic_ai.providers.azure import AzureProvider
 from langchain_openai import AzureOpenAIEmbeddings
 from openai import AsyncAzureOpenAI
 
+from fastapi.responses import JSONResponse
+
+# from .prompt_short import SIMULATOR_PROMPT, USER_PROMPT
 from .prompt import SIMULATOR_PROMPT, USER_PROMPT
 
-load_dotenv()
+load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
+# load_dotenv()
 
 router = APIRouter()
 
@@ -69,36 +74,40 @@ class VoiceBody(BaseModel):
 @router.post("/simulator/voice")
 async def simulator_voice(body: VoiceBody):
     """
-    Responde con voz usando Azure OpenAI (gpt-4o-*-audio-preview).
-    Retorna audio binario y el transcript en el header X-Transcript.
+    Returns JSON: { audio_base64, media_type, transcript }
     """
     try:
-        message = USER_PROMPT.format(message=body.message, name=body.configuration.name, age=body.configuration.age, occupation=body.configuration.occupation, marital_status=body.configuration.marital_status, current_situation=body.configuration.current_situation, background=body.configuration.background, motivation=body.configuration.motivation)
+        message = USER_PROMPT.format(
+            message=body.message,
+            name=body.configuration.name,
+            age=body.configuration.age,
+            occupation=body.configuration.occupation,
+            marital_status=body.configuration.marital_status,
+            current_situation=body.configuration.current_situation,
+            background=body.configuration.background,
+            motivation=body.configuration.motivation,
+        )
         messages = [
             {"role": "system", "content": SIMULATOR_PROMPT},
             {"role": "user", "content": message},
         ]
 
         completion = await audio_client.chat.completions.create(
-            model=AUDIO_DEPLOYMENT,               # nombre del deployment
-            modalities=["text", "audio"],         # solicitamos salida de texto+audio
+            model=AUDIO_DEPLOYMENT,
+            modalities=["text", "audio"],
             audio={"voice": body.voice, "format": body.format},
             messages=messages,
         )
 
         choice = completion.choices[0].message
-
-        # Texto de la respuesta hablada (transcripción del audio generado)
-        transcript = getattr(choice.audio, "transcript", "")
-
-        # Audio en base64 -> bytes
-        audio_b64 = choice.audio.data
-        raw = base64.b64decode(audio_b64)
-
+        transcript = getattr(choice.audio, "transcript", "") or ""
+        audio_b64 = choice.audio.data  # already base64 from Azure
         media = f"audio/{body.format}"
-        headers = {"X-Transcript": transcript} if transcript else {}
 
-        return Response(content=raw, media_type=media, headers=headers)
-
+        return JSONResponse({
+            "audio_base64": audio_b64,
+            "media_type": media,
+            "transcript": transcript,
+        })
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
