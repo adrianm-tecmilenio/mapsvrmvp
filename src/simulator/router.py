@@ -213,15 +213,28 @@ async def simulator_voice(body: VoiceBody):
         fmt = body.format or "wav"
 
         if voice and AUDIO_DEPLOYMENT:
+            # completion = await audio_client.chat.completions.create(
+            #     model=AUDIO_DEPLOYMENT,
+            #     modalities=["text", "audio"],
+            #     audio={"voice": voice, "format": fmt},
+            #     messages=[
+            #         {"role": "system", "content": "Speak the assistant message as natural speech."},
+            #         {"role": "assistant", "content": transcript},
+            #     ],
+            # )
+
             completion = await audio_client.chat.completions.create(
                 model=AUDIO_DEPLOYMENT,
                 modalities=["text", "audio"],
                 audio={"voice": voice, "format": fmt},
+                temperature=0, top_p=1,
                 messages=[
-                    {"role": "system", "content": "Speak the assistant message as natural speech."},
-                    {"role": "assistant", "content": transcript},
+                    {"role": "system", "content": "Read the user message EXACTLY as audio. Do not paraphrase."},
+                    {"role": "user", "content": transcript},   # the text you want spoken
                 ],
             )
+
+
             choice = completion.choices[0].message
             audio_b64 = getattr(choice.audio, "data", None)
             media = f"audio/{fmt}" if audio_b64 else None
